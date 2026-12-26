@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import type { BackToListState, ListState } from '../drink-list/DrinkList'
-import { useSurprise } from '../drink-list/list-search'
+import { useSurprise } from '../drink-list/surprise'
 import { SaveFavorite } from '../favorites/SaveFavorite'
 import { isCustomDrinkId } from '../custom-drinks/copy-drink'
 import { CopyDrink } from '../custom-drinks/CopyDrink'

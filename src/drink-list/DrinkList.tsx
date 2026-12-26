@@ -9,22 +9,16 @@ import { Sheet } from '../drink-page/Sheet'
 import { Heart } from '../favorites/SaveFavorite'
 import { isCustomDrinkId } from '../custom-drinks/copy-drink'
 import { useDrinks } from '../custom-drinks/store'
-import {
-  filterChoices,
-  groupChoices,
-  ingredientChoices,
-  ingredientLabel,
-  toolChoices,
-  type FoundDrink,
-  type IngredientChoice,
-} from '../house-drinks/search'
+import { groupChoices, ingredientLabel, type FoundDrink, type IngredientChoice } from '../house-drinks/search'
 import { isMyBarEmpty } from '../my-bar/my-bar'
 import { useCanMakeBar, useMyBar } from '../my-bar/use-my-bar'
-import { resolveRiff, riffLink, type FlavorTag, type Method, type Tool } from '../riff-engine'
+import { resolveRiff, riffLink, type Tool } from '../riff-engine'
 import { updateSettings } from '../settings/use-settings'
-import { findInList, readListFilters, useSurprise } from './list-search'
+import { changeFilters, readList, type FilterChange, type FilterChoice, type FilterValues } from './filters'
 import { readListScroll, saveListScroll } from './list-scroll'
-import { groupByShelf, newDrinkIds } from './shelves'
+import { marksByDrink, type Mark } from './marks'
+import { groupByShelf } from './shelves'
+import { useSurprise } from './surprise'
 import './drink-list.css'
 
 // The Shelf's ground, so the Drink names on it stay readable.
@@ -39,8 +33,6 @@ export interface ListState {
 export interface BackToListState {
   restoreScroll: true
 }
-
-const flavorName = (flavor: FlavorTag) => flavor[0].toUpperCase() + flavor.slice(1)
 
 // The app's other pages, in a sheet where a thumb can reach them.
 function MainMenu({ onClose }: { onClose: () => void }) {
@@ -70,62 +62,21 @@ export function DrinkList() {
   const barEmpty = isMyBarEmpty(useMyBar())
   const canMakeBar = useCanMakeBar()
   const canMake = canMakeBar !== undefined
-  const choices = useMemo(
-    () => ({ ...filterChoices(drinks), tools: toolChoices(drinks), ingredients: ingredientChoices(drinks) }),
-    [drinks],
-  )
-  const hasCustom = drinks.some((drink) => isCustomDrinkId(drink.id))
-  const fresh = useMemo(() => newDrinkIds(drinks), [drinks])
-  // Read from a string so the filters only change when the address does.
   const listSearch = params.toString()
-  const listFilters = useMemo(() => readListFilters(new URLSearchParams(listSearch)), [listSearch])
-  const { yours, fresh: newOnly, holiday, query, method, flavor, tools, ingredients } = listFilters
-  const hasHoliday = drinks.some((drink) => drink.occasion === 'holiday')
-  const found = useMemo(() => findInList(drinks, listFilters, canMakeBar), [drinks, listFilters, canMakeBar])
+  const list = useMemo(() => readList(listSearch, drinks, canMakeBar), [listSearch, drinks, canMakeBar])
+  const { query, found } = list
+  const marks = useMemo(() => marksByDrink(drinks), [drinks])
   const shelves = useMemo(() => groupByShelf(found, (item) => item.drink), [found])
   const surprise = useSurprise(listSearch)
   const [sheet, setSheet] = useState<'filters' | 'tools' | 'ingredients' | null>(null)
 
   useListScroll(listSearch, status === 'ready')
 
-  const update = (key: 'q' | 'method' | 'flavor' | 'yours' | 'new' | 'holiday', value: string | undefined) => {
-    const next = new URLSearchParams(params)
-    if (value) next.set(key, value)
-    else next.delete(key)
-    setParams(next, { replace: true })
-  }
-  const updateAll = (key: 'tool' | 'ing', values: string[]) => {
-    const next = new URLSearchParams(params)
-    next.delete(key)
-    for (const value of values) next.append(key, value)
-    setParams(next, { replace: true })
-  }
+  const goTo = (address: string) => setParams(address, { replace: true })
+  const apply = (change: FilterChange) => ('address' in change ? goTo(change.address) : updateSettings(change))
+  const change = (values: Partial<FilterValues>) => goTo(changeFilters(listSearch, values))
 
-  // The filters that are on, each as a chip that turns it off.
-  const onChips = [
-    ...(yours ? [{ key: 'yours', name: 'Yours', off: () => update('yours', undefined) }] : []),
-    ...(newOnly ? [{ key: 'new', name: 'New', off: () => update('new', undefined) }] : []),
-    ...(holiday ? [{ key: 'holiday', name: 'Holiday', off: () => update('holiday', undefined) }] : []),
-    ...(canMake ? [{ key: 'can-make', name: 'Can make', off: () => updateSettings({ canMake: false }) }] : []),
-    ...(method ? [{ key: 'method', name: METHOD_NAMES[method], off: () => update('method', undefined) }] : []),
-    ...(flavor ? [{ key: 'flavor', name: flavorName(flavor), off: () => update('flavor', undefined) }] : []),
-    ...(tools.length > 0
-      ? [
-          {
-            key: 'tools',
-            name: tools.length === 1 ? TOOL_NAMES[tools[0]] : `${tools.length} tools`,
-            off: () => updateAll('tool', []),
-          },
-        ]
-      : []),
-    ...ingredients.map((value) => ({
-      key: `ing-${value}`,
-      name: ingredientLabel(value),
-      off: () => updateAll('ing', ingredients.filter((other) => other !== value)),
-    })),
-  ]
-  const filters = Boolean(yours || newOnly || holiday || method || flavor || tools.length > 0 || ingredients.length > 0)
-  const filtered = Boolean(query.trim()) || filters
+  const narrowed = Boolean(query.trim()) || list.filtered
   const searchId = useId()
 
   return (
@@ -166,14 +117,14 @@ export function DrinkList() {
               type="search"
               placeholder="Search drinks"
               value={query}
-              onChange={(event) => update('q', event.target.value || undefined)}
+              onChange={(event) => change({ query: event.target.value })}
             />
           </div>
           <button
             type="button"
             className="dl-filters-button"
             aria-haspopup="dialog"
-            aria-label={onChips.length > 0 ? `Filters, ${onChips.length} on` : 'Filters'}
+            aria-label={list.on.length > 0 ? `Filters, ${list.on.length} on` : 'Filters'}
             onClick={() => setSheet('filters')}
           >
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -182,15 +133,15 @@ export function DrinkList() {
               <circle cx="8" cy="17" r="2" />
             </svg>
             Filters
-            {onChips.length > 0 && <span className="dl-filters-count">{onChips.length}</span>}
+            {list.on.length > 0 && <span className="dl-filters-count">{list.on.length}</span>}
           </button>
         </div>
 
-        {onChips.length > 0 && (
+        {list.on.length > 0 && (
           <div className="dl-on" role="group" aria-label="Filters on">
-            {onChips.map((chip) => (
-              <button key={chip.key} type="button" aria-label={`Turn off ${chip.name}`} onClick={chip.off}>
-                {chip.name}
+            {list.on.map(({ key, name, off }) => (
+              <button key={key} type="button" aria-label={`Turn off ${name}`} onClick={() => apply(off)}>
+                {name}
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path d="M7 7l10 10M17 7L7 17" />
                 </svg>
@@ -225,7 +176,7 @@ export function DrinkList() {
                             ? photos[drink.drink.id]
                             : drink.drink.photo && `${import.meta.env.BASE_URL}${drink.drink.photo}`
                         }
-                        isNew={fresh.has(drink.drink.id)}
+                        marks={marks.get(drink.drink.id) ?? []}
                         listSearch={listSearch}
                       />
                     </li>
@@ -236,17 +187,17 @@ export function DrinkList() {
           </>
         ) : (
           <div className="dl-empty">
-            {filtered ? (
+            {narrowed ? (
               <p>
                 No drinks match{query.trim() ? ` "${query.trim()}"` : ''}
-                {filters ? ' with these filters' : ''}
+                {list.filtered ? ' with these filters' : ''}
                 {canMake ? ' from My Bar' : ''}. Try fewer words or another filter.
               </p>
             ) : (
               <p>My Bar doesn't make a drink yet. Tick a few more things.</p>
             )}
-            {filtered && (
-              <button type="button" onClick={() => setParams(new URLSearchParams(), { replace: true })}>
+            {narrowed && (
+              <button type="button" onClick={() => goTo('')}>
                 Clear search and filters
               </button>
             )}
@@ -265,29 +216,7 @@ export function DrinkList() {
           <p className="dl-sheet-note" aria-live="polite">
             {found.length} {found.length === 1 ? 'drink' : 'drinks'} match.
           </p>
-          {(hasCustom || fresh.size > 0 || hasHoliday) && (
-            <FilterGroup label="Show">
-              {hasCustom && (
-                <button type="button" aria-pressed={yours} onClick={() => update('yours', yours ? undefined : '1')}>
-                  Yours
-                </button>
-              )}
-              {fresh.size > 0 && (
-                <button type="button" aria-pressed={newOnly} onClick={() => update('new', newOnly ? undefined : '1')}>
-                  New
-                </button>
-              )}
-              {hasHoliday && (
-                <button
-                  type="button"
-                  aria-pressed={holiday}
-                  onClick={() => update('holiday', holiday ? undefined : '1')}
-                >
-                  Holiday
-                </button>
-              )}
-            </FilterGroup>
-          )}
+          {list.marks.length > 0 && <FilterChoices label="Show" choices={list.marks} onTap={apply} />}
           <FilterGroup label="What you have">
             {barEmpty ? (
               <Link to="/my-bar" className="dl-bar-link">
@@ -298,40 +227,22 @@ export function DrinkList() {
                 Can make
               </button>
             )}
-            <button type="button" aria-pressed={tools.length > 0} aria-haspopup="dialog" onClick={() => setSheet('tools')}>
-              {tools.length === 0 ? 'Tools' : tools.length === 1 ? TOOL_NAMES[tools[0]] : `${tools.length} tools`}
+            <button type="button" aria-pressed={list.tools.picked.length > 0} aria-haspopup="dialog" onClick={() => setSheet('tools')}>
+              {list.tools.name}
             </button>
             <button
               type="button"
-              aria-pressed={ingredients.length > 0}
+              aria-pressed={list.ingredients.picked.length > 0}
               aria-haspopup="dialog"
               onClick={() => setSheet('ingredients')}
             >
-              {ingredients.length === 0
-                ? 'Ingredients'
-                : ingredients.length === 1
-                  ? ingredientLabel(ingredients[0])
-                  : `${ingredients.length} ingredients`}
+              {list.ingredients.name}
             </button>
           </FilterGroup>
-          <FilterChoices
-            label="Flavor"
-            choices={byName(choices.flavors.map((value) => ({ value, name: flavorName(value) })))}
-            picked={flavor}
-            onPick={(value) => update('flavor', value)}
-          />
-          <FilterChoices<Method>
-            label="Method"
-            choices={byName(choices.methods.map((value) => ({ value, name: METHOD_NAMES[value] })))}
-            picked={method}
-            onPick={(value) => update('method', value)}
-          />
-          {filters && (
-            <button
-              type="button"
-              className="dl-sheet-clear"
-              onClick={() => setParams(query ? new URLSearchParams({ q: query }) : new URLSearchParams(), { replace: true })}
-            >
+          <FilterChoices label="Flavor" choices={list.flavors} onTap={apply} />
+          <FilterChoices label="Method" choices={list.methods} onTap={apply} />
+          {list.filtered && (
+            <button type="button" className="dl-sheet-clear" onClick={() => goTo(list.cleared)}>
               Clear filters
             </button>
           )}
@@ -340,17 +251,17 @@ export function DrinkList() {
       {/* Tools and Ingredients open from the Filters sheet and go back to it. */}
       {sheet === 'tools' && (
         <ToolSheet
-          choices={choices.tools}
-          picked={tools}
-          onChange={(next) => updateAll('tool', next)}
+          choices={list.tools.choices}
+          picked={list.tools.picked}
+          onChange={(tools) => change({ tools })}
           onClose={() => setSheet('filters')}
         />
       )}
       {sheet === 'ingredients' && (
         <IngredientSheet
-          choices={choices.ingredients}
-          picked={ingredients}
-          onChange={(next) => updateAll('ing', next)}
+          choices={list.ingredients.choices}
+          picked={list.ingredients.picked}
+          onChange={(ingredients) => change({ ingredients })}
           onClose={() => setSheet('filters')}
         />
       )}
@@ -563,33 +474,21 @@ function IngredientSheet({
   )
 }
 
-
-// Filter chips read in alphabetical order.
-const byName = <T extends { name: string }>(choices: T[]) => [...choices].sort((a, b) => a.name.localeCompare(b.name))
-
-// One filter's chips, where only one can be on. Tapping the picked chip
-// again clears the filter.
-function FilterChoices<T extends string>({
+// A group of filters that each turn on and off with a tap.
+function FilterChoices({
   label,
   choices,
-  picked,
-  onPick,
+  onTap,
 }: {
   label: string
-  choices: { value: T; name: string }[]
-  picked: T | undefined
-  onPick: (value: T | undefined) => void
+  choices: FilterChoice[]
+  onTap: (change: FilterChange) => void
 }) {
   return (
     <FilterGroup label={label}>
-      {choices.map((choice) => (
-        <button
-          key={choice.value}
-          type="button"
-          aria-pressed={picked === choice.value}
-          onClick={() => onPick(picked === choice.value ? undefined : choice.value)}
-        >
-          {choice.name}
+      {choices.map(({ key, name, on, tap }) => (
+        <button key={key} type="button" aria-pressed={on} onClick={() => onTap(tap)}>
+          {name}
         </button>
       ))}
     </FilterGroup>
@@ -605,12 +504,12 @@ function FilterChoices<T extends string>({
 function DrinkRow({
   found: { drink, picks },
   photo,
-  isNew,
+  marks,
   listSearch,
 }: {
   found: FoundDrink
   photo: string | undefined
-  isNew: boolean
+  marks: Mark[]
   listSearch: string
 }) {
   const riff = useMemo(() => resolveRiff(drink, picks), [drink, picks])
@@ -637,9 +536,11 @@ function DrinkRow({
           <span className="dl-row-name" style={firstColor ? { color: readable(firstColor, CARD) } : undefined}>
             {drink.name}
           </span>
-          {isNew && <span className="dl-row-mark is-new">New</span>}
-          {drink.occasion === 'holiday' && <span className="dl-row-mark is-holiday">Holiday</span>}
-          {isCustomDrinkId(drink.id) && <span className="dl-row-mark">Yours</span>}
+          {marks.map((mark) => (
+            <span key={mark.id} className={`dl-row-mark is-${mark.id}`}>
+              {mark.name}
+            </span>
+          ))}
         </span>
         {swaps.length > 0 && <span className="dl-row-riff">With {swaps.join(', ')}</span>}
         <span className="dl-row-meta">

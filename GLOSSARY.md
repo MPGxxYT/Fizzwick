@@ -57,6 +57,10 @@ _Avoid_: Category, genre
 A group on the Drink list, by how a House Drink tastes or is served, such as Fizzy & fruity or Warm & savory. Each House Drink sits on one. Custom Drinks sit on Yours, at the top.
 _Avoid_: Category, section, collection
 
+**Filter**:
+A choice on the Drink list that keeps only some Drinks: a mark (Yours, New or Holiday), a Method, a Flavor Tag, tools, ingredients or Can make. Drinks have to fit every Filter that's on. The search is separate, and stays when the Filters are cleared.
+_Avoid_: Facet, refinement, tag filter
+
 **New**:
 The mark on the House Drinks added in the latest batch, going by each Drink's added date. It lasts 30 days, or until the next batch takes it over.
 _Avoid_: Recent, fresh, latest

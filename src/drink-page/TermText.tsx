@@ -2,6 +2,7 @@ import { Fragment, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
 import { markBarTerms, type BarTerm, type Segment } from '../bar-terms'
+import { changeFilters } from '../drink-list/filters'
 import { houseDrinks } from '../house-drinks/catalog'
 import { exactIngredient, ingredientNames } from '../house-drinks/search'
 import { useSettings } from '../settings/use-settings'
@@ -57,7 +58,7 @@ export function TermSheet({
   onClose: () => void
 }) {
   const ingredients = linkToDrinks ? ingredientsNaming(term) : []
-  const drinksLink = `/?${new URLSearchParams(ingredients.map((name) => ['ing', name]))}`
+  const drinksLink = `/?${changeFilters('', { ingredients })}`
   return createPortal(
     <div onClick={stop} onPointerDown={stop} onPointerUp={stop}>
       <Sheet label={term.name} onClose={onClose}>
