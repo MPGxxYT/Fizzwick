@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
-import type { ListState } from '../drink-list/DrinkList'
+import type { BackToListState, ListState } from '../drink-list/DrinkList'
 import { useSurprise } from '../drink-list/list-search'
 import { SaveFavorite } from '../favorites/SaveFavorite'
 import { isCustomDrinkId } from '../custom-drinks/copy-drink'
@@ -82,10 +82,14 @@ export function DrinkView({ drink, pairs, preview }: { drink: Drink; pairs: stri
   const listSearch = pageState?.listSearch
   const surprise = useSurprise(listSearch ?? '')
   const back = preview
-    ? { to: preview.backTo, label: 'Back to editing' }
+    ? { to: preview.backTo, label: 'Back to editing', state: undefined }
     : pageState?.fromFavorites
-      ? { to: '/favorites', label: 'Favorites' }
-      : { to: listSearch ? `/?${listSearch}` : '/', label: 'All drinks' }
+      ? { to: '/favorites', label: 'Favorites', state: undefined }
+      : {
+          to: listSearch ? `/?${listSearch}` : '/',
+          label: 'All drinks',
+          state: { restoreScroll: true } satisfies BackToListState,
+        }
 
   // Step mode is its own history entry, so the back gesture leaves it. After
   // a reload the drink count and glass size are gone, so a leftover entry
@@ -134,7 +138,7 @@ export function DrinkView({ drink, pairs, preview }: { drink: Drink; pairs: stri
       {isFizzy(riff) && <Bubbles />}
       {hasIceInGlass(riff) && <IceCubes />}
       <main className="dp-page" inert={making}>
-        <Link to={back.to} className="dp-back">
+        <Link to={back.to} state={back.state} className="dp-back">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M15 5l-7 7 7 7" />
           </svg>

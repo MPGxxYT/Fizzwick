@@ -213,3 +213,49 @@ test('the latest batch of House Drinks is marked New, until 30 days after', asyn
   await expect(page.getByRole('link', { name: /Cherry Limeade/ })).toBeVisible()
   await expect(page.getByText('New', { exact: true })).toHaveCount(0)
 })
+
+test('the All drinks link goes back to the same Shelf and spot, and only for the same filters', async ({ page }) => {
+  const scrollY = () => page.evaluate<number>('window.scrollY')
+  await page.goto('/')
+  // Partway into Smashes, scrolled at once so the spot is settled.
+  await page.evaluate("window.scrollTo(0, document.getElementById('shelf-smashes').getBoundingClientRect().top + window.scrollY + 120)")
+  const smashes = page.getByRole('region', { name: 'Smashes' })
+  await expect(smashes.getByRole('link', { name: /Nojito/ })).toBeInViewport()
+  const listY = await scrollY()
+  expect(listY).toBeGreaterThan(500)
+  const strip = page.getByRole('navigation', { name: 'Shelves' })
+  const marked = await strip.locator('[aria-current="true"]').textContent()
+
+  await smashes.getByRole('link', { name: /Nojito/ }).click()
+  await expect(page.getByRole('heading', { name: 'Nojito' })).toBeVisible()
+  expect(await scrollY()).toBe(0)
+  await page.getByRole('link', { name: 'All drinks' }).click()
+  await expect.poll(scrollY).toBeGreaterThan(listY - 50)
+  await expect.poll(scrollY).toBeLessThan(listY + 50)
+  await expect(strip.locator('[aria-current="true"]')).toHaveText(marked ?? '')
+
+  // A list with other filters starts at the top.
+  await page.goto('/?method=build')
+  await expect(page.getByRole('heading', { name: 'Fizzwick' })).toBeVisible()
+  expect(await scrollY()).toBe(0)
+})
+
+test('Show filters keep only the New or the Holiday Drinks', async ({ page }) => {
+  const { latest, names } = latestBatch()
+  await page.clock.setFixedTime(new Date(`${latest}T12:00:00`))
+  await page.goto('/')
+  const show = (await openFilters(page)).getByRole('group', { name: 'Show' })
+  await show.getByRole('button', { name: 'New' }).click()
+  await expect(page).toHaveURL(/new=1/)
+  await closeFilters(page)
+  await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(names.length)
+
+  await page.getByRole('group', { name: 'Filters on' }).getByRole('button', { name: 'Turn off New' }).click()
+  await (await openFilters(page)).getByRole('group', { name: 'Show' }).getByRole('button', { name: 'Holiday' }).click()
+  await expect(page).toHaveURL(/holiday=1/)
+  await closeFilters(page)
+  const rows = page.getByRole('main').getByRole('listitem')
+  await expect(rows).toHaveCount(8)
+  await expect(rows.filter({ has: page.getByText('Holiday', { exact: true }) })).toHaveCount(8)
+  await expect(page.getByRole('link', { name: /Peppermint Hot Chocolate/ })).toBeVisible()
+})
