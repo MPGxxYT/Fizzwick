@@ -28,18 +28,3 @@ export function groupByShelf<T>(items: T[], drinkOf: (item: T) => Drink) {
     items: items.filter((item) => shelfOf(drinkOf(item)) === shelf),
   })).filter((group) => group.items.length > 0)
 }
-
-// How long the latest batch keeps its New mark.
-const NEW_FOR_DAYS = 30
-
-// The House Drinks marked New: the ones added on the latest added date, while
-// that date is less than NEW_FOR_DAYS before today. The next batch takes the
-// mark over.
-export function newDrinkIds(drinks: Drink[], today: Date = new Date()): Set<string> {
-  const dates = drinks.flatMap((drink) => (drink.added && !isCustomDrinkId(drink.id) ? [drink.added] : []))
-  if (dates.length === 0) return new Set()
-  const latest = dates.reduce((a, b) => (a > b ? a : b))
-  const age = (today.getTime() - new Date(`${latest}T00:00:00`).getTime()) / 86_400_000
-  if (age >= NEW_FOR_DAYS) return new Set()
-  return new Set(drinks.filter((drink) => drink.added === latest && !isCustomDrinkId(drink.id)).map((drink) => drink.id))
-}
