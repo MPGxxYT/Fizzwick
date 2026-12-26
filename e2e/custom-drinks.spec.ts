@@ -66,7 +66,7 @@ test('deleting a Custom Drink asks first, then removes it and its Favorites', as
   await expect(page).toHaveURL(/\/$/)
   await expect(page.getByRole('link', { name: /Cherry Limeade · soda water/ })).toHaveCount(0)
   await openFilters(page)
-  await expect(page.getByRole('group', { name: 'Show' })).toHaveCount(0)
+  await expect(page.getByRole('group', { name: 'Show' }).getByRole('button', { name: 'Yours' })).toHaveCount(0)
 
   await page.goto('/favorites')
   await expect(page.getByText('No Favorites yet.')).toBeVisible()

@@ -4,6 +4,7 @@ import { useDrinks } from '../custom-drinks/store'
 import { searchDrinks, surprisePick, type FoundDrink } from '../house-drinks/search'
 import type { MyBar } from '../my-bar/my-bar'
 import { useCanMakeBar } from '../my-bar/use-my-bar'
+import { newDrinkIds } from './shelves'
 import { FLAVOR_TAGS, METHODS, riffLink, TOOLS, type Drink, type FlavorTag, type Method, type Tool } from '../riff-engine'
 
 const isMethod = (value: string | null): value is Method => (METHODS as readonly string[]).includes(value ?? '')
@@ -12,6 +13,9 @@ const isTool = (value: string): value is Tool => (TOOLS as readonly string[]).in
 
 export interface ListFilters {
   yours: boolean
+  // Only the Drinks marked New, or marked Holiday.
+  fresh: boolean
+  holiday: boolean
   query: string
   method?: Method
   flavor?: FlavorTag
@@ -25,6 +29,8 @@ export function readListFilters(params: URLSearchParams): ListFilters {
   const flavor = params.get('flavor')
   return {
     yours: params.get('yours') === '1',
+    fresh: params.get('new') === '1',
+    holiday: params.get('holiday') === '1',
     query: params.get('q') ?? '',
     method: isMethod(method) ? method : undefined,
     flavor: isFlavor(flavor) ? flavor : undefined,
@@ -35,8 +41,15 @@ export function readListFilters(params: URLSearchParams): ListFilters {
 
 // The Drinks the list shows for those filters, and Can make's My Bar if it's on.
 export function findInList(drinks: Drink[], filters: ListFilters, myBar: MyBar | undefined): FoundDrink[] {
-  const { yours, tools, ...search } = filters
-  return searchDrinks(yours ? drinks.filter((drink) => isCustomDrinkId(drink.id)) : drinks, {
+  const { yours, fresh, holiday, tools, ...search } = filters
+  const marked = fresh ? newDrinkIds(drinks) : undefined
+  const shown = drinks.filter(
+    (drink) =>
+      (!yours || isCustomDrinkId(drink.id)) &&
+      (!marked || marked.has(drink.id)) &&
+      (!holiday || drink.occasion === 'holiday'),
+  )
+  return searchDrinks(shown, {
     ...search,
     tools: tools.length > 0 ? tools : undefined,
     myBar,

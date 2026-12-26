@@ -1,5 +1,5 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router'
 import { APP_NAME } from '../app-name'
 import { Bubbles } from '../drink-page/Ambience'
 import { readable } from '../drink-page/colors'
@@ -23,6 +23,7 @@ import { useCanMakeBar, useMyBar } from '../my-bar/use-my-bar'
 import { resolveRiff, riffLink, type FlavorTag, type Method, type Tool } from '../riff-engine'
 import { updateSettings } from '../settings/use-settings'
 import { findInList, readListFilters, useSurprise } from './list-search'
+import { readListScroll, saveListScroll } from './list-scroll'
 import { groupByShelf, newDrinkIds } from './shelves'
 import './drink-list.css'
 
@@ -32,6 +33,11 @@ const CARD = '#2e2049'
 // Passed to a Drink page so its "All drinks" link can return to this list.
 export interface ListState {
   listSearch: string
+}
+
+// Passed back by that link, so the list returns to where it was scrolled.
+export interface BackToListState {
+  restoreScroll: true
 }
 
 const flavorName = (flavor: FlavorTag) => flavor[0].toUpperCase() + flavor.slice(1)
@@ -60,7 +66,7 @@ function MainMenu({ onClose }: { onClose: () => void }) {
 export function DrinkList() {
   const [params, setParams] = useSearchParams()
   const [menuOpen, setMenuOpen] = useState(false)
-  const { drinks, photos } = useDrinks()
+  const { status, drinks, photos } = useDrinks()
   const barEmpty = isMyBarEmpty(useMyBar())
   const canMakeBar = useCanMakeBar()
   const canMake = canMakeBar !== undefined
@@ -73,13 +79,16 @@ export function DrinkList() {
   // Read from a string so the filters only change when the address does.
   const listSearch = params.toString()
   const listFilters = useMemo(() => readListFilters(new URLSearchParams(listSearch)), [listSearch])
-  const { yours, query, method, flavor, tools, ingredients } = listFilters
+  const { yours, fresh: newOnly, holiday, query, method, flavor, tools, ingredients } = listFilters
+  const hasHoliday = drinks.some((drink) => drink.occasion === 'holiday')
   const found = useMemo(() => findInList(drinks, listFilters, canMakeBar), [drinks, listFilters, canMakeBar])
   const shelves = useMemo(() => groupByShelf(found, (item) => item.drink), [found])
   const surprise = useSurprise(listSearch)
   const [sheet, setSheet] = useState<'filters' | 'tools' | 'ingredients' | null>(null)
 
-  const update = (key: 'q' | 'method' | 'flavor' | 'yours', value: string | undefined) => {
+  useListScroll(listSearch, status === 'ready')
+
+  const update = (key: 'q' | 'method' | 'flavor' | 'yours' | 'new' | 'holiday', value: string | undefined) => {
     const next = new URLSearchParams(params)
     if (value) next.set(key, value)
     else next.delete(key)
@@ -95,6 +104,8 @@ export function DrinkList() {
   // The filters that are on, each as a chip that turns it off.
   const onChips = [
     ...(yours ? [{ key: 'yours', name: 'Yours', off: () => update('yours', undefined) }] : []),
+    ...(newOnly ? [{ key: 'new', name: 'New', off: () => update('new', undefined) }] : []),
+    ...(holiday ? [{ key: 'holiday', name: 'Holiday', off: () => update('holiday', undefined) }] : []),
     ...(canMake ? [{ key: 'can-make', name: 'Can make', off: () => updateSettings({ canMake: false }) }] : []),
     ...(method ? [{ key: 'method', name: METHOD_NAMES[method], off: () => update('method', undefined) }] : []),
     ...(flavor ? [{ key: 'flavor', name: flavorName(flavor), off: () => update('flavor', undefined) }] : []),
@@ -113,7 +124,7 @@ export function DrinkList() {
       off: () => updateAll('ing', ingredients.filter((other) => other !== value)),
     })),
   ]
-  const filters = Boolean(yours || method || flavor || tools.length > 0 || ingredients.length > 0)
+  const filters = Boolean(yours || newOnly || holiday || method || flavor || tools.length > 0 || ingredients.length > 0)
   const filtered = Boolean(query.trim()) || filters
   const searchId = useId()
 
@@ -254,11 +265,27 @@ export function DrinkList() {
           <p className="dl-sheet-note" aria-live="polite">
             {found.length} {found.length === 1 ? 'drink' : 'drinks'} match.
           </p>
-          {hasCustom && (
+          {(hasCustom || fresh.size > 0 || hasHoliday) && (
             <FilterGroup label="Show">
-              <button type="button" aria-pressed={yours} onClick={() => update('yours', yours ? undefined : '1')}>
-                Yours
-              </button>
+              {hasCustom && (
+                <button type="button" aria-pressed={yours} onClick={() => update('yours', yours ? undefined : '1')}>
+                  Yours
+                </button>
+              )}
+              {fresh.size > 0 && (
+                <button type="button" aria-pressed={newOnly} onClick={() => update('new', newOnly ? undefined : '1')}>
+                  New
+                </button>
+              )}
+              {hasHoliday && (
+                <button
+                  type="button"
+                  aria-pressed={holiday}
+                  onClick={() => update('holiday', holiday ? undefined : '1')}
+                >
+                  Holiday
+                </button>
+              )}
             </FilterGroup>
           )}
           <FilterGroup label="What you have">
@@ -329,6 +356,33 @@ export function DrinkList() {
       )}
     </div>
   )
+}
+
+// Keeps where the list is scrolled, for this search and filters, and goes
+// back there on returning from a Drink: by the back gesture or the "All
+// drinks" link. It waits for the Custom Drinks to load, since their Shelf
+// at the top would push everything down.
+function useListScroll(listSearch: string, ready: boolean) {
+  const location = useLocation()
+  const navigationType = useNavigationType()
+  const returning = navigationType === 'POP' || (location.state as BackToListState | null)?.restoreScroll === true
+  const restored = useRef(false)
+
+  useLayoutEffect(() => {
+    if (!ready || restored.current) return
+    restored.current = true
+    const y = returning ? readListScroll(listSearch) : undefined
+    if (y !== undefined) window.scrollTo(0, y)
+  }, [ready, returning, listSearch])
+
+  // Saved as you scroll rather than on leaving, since by then the next page
+  // may already have moved the window. A layout effect, so the listener is
+  // gone before the next page scrolls to its top.
+  useLayoutEffect(() => {
+    const save = () => saveListScroll(listSearch, window.scrollY)
+    window.addEventListener('scroll', save, { passive: true })
+    return () => window.removeEventListener('scroll', save)
+  }, [listSearch])
 }
 
 // The Shelves' names in a strip that stays at the top while the list
