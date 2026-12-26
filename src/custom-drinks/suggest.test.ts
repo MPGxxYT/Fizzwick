@@ -52,6 +52,12 @@ describe('colorFor', () => {
     expect(colorFor('Mystery')).toBeUndefined()
   })
 
+  test("doesn't find ice inside other words", () => {
+    expect(colorFor('Beet juice')).toBeUndefined()
+    expect(colorFor('Carrot juice')).toBeUndefined()
+    expect(colorFor('Crushed ice')).toBe(PALETTE.find((swatch) => swatch.name === 'soda')?.color)
+  })
+
   test('offers about 16 swatches, each a hex color', () => {
     expect(PALETTE).toHaveLength(16)
     for (const swatch of PALETTE) expect(swatch.color).toMatch(/^#[0-9a-f]{6}$/)

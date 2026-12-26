@@ -1,4 +1,4 @@
-import { isFizzy } from '../drink-page/ambience-for'
+import { iceInGlass, isFizzy } from '../drink-page/ambience-for'
 import type { Method, Riff } from '../riff-engine'
 
 // What the finish screen plays for a Riff, in the order you'd make it: the
@@ -134,17 +134,12 @@ export function finishShow(riff: Riff): FinishShow {
   const garnishSlot = riff.slots.find((slot) => slot.id === 'garnish')
   const garnishText = garnishSlot ? garnishSlot.option?.label : riff.steps.find((step) => step.id === 'garnish')?.text
   // Ice that goes into the glass. Blended drinks put theirs in the blender.
-  const ice =
-    riff.method === 'blend'
-      ? undefined
-      : riff.ingredients.find(
-          (ingredient) => /\bice\b/.test(ingredient.name) && (ingredient.unit === 'fill' || /\bcube\b/.test(ingredient.name)),
-        )
+  const ice = riff.method === 'blend' ? undefined : iceInGlass(riff)
   const iceKind: IceKind | null = !ice
     ? null
-    : /\b(large|big) ice cube\b/.test(ice.name)
+    : /\b(large|big) ice cube\b/i.test(ice.name)
       ? 'large'
-      : /\bcrushed\b/.test(ice.name)
+      : /\bcrushed\b/i.test(ice.name)
         ? 'crushed'
         : 'cubes'
   const body: BodyEffect = isFizzy(riff) ? 'fizz' : riff.glass === 'coupe' ? 'clink' : 'shimmer'

@@ -78,11 +78,14 @@ export function DrinkView({ drink, pairs, preview }: { drink: Drink; pairs: stri
     [drink, picks, servings, units, customOz],
   )
 
+  // For the editor to give back, so the way back is still there after editing.
+  const openedFrom: DrinkPageState = { listSearch: pageState?.listSearch, fromFavorites: pageState?.fromFavorites }
+
   // Back to the list as it was (same search and filters), or to Favorites.
   const listSearch = pageState?.listSearch
   const surprise = useSurprise(listSearch ?? '')
   const back = preview
-    ? { to: preview.backTo, label: 'Back to editing', state: undefined }
+    ? { to: preview.backTo, label: 'Back to editing', state: openedFrom }
     : pageState?.fromFavorites
       ? { to: '/favorites', label: 'Favorites', state: undefined }
       : {
@@ -147,7 +150,7 @@ export function DrinkView({ drink, pairs, preview }: { drink: Drink; pairs: stri
         {!preview && (
           <>
             {isCustomDrinkId(drink.id) && (
-              <Link to={`/edit/${drink.id}`} className="dp-edit" aria-label="Edit this drink">
+              <Link to={`/edit/${drink.id}`} state={openedFrom} className="dp-edit" aria-label="Edit this drink">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z" />
                   <path d="M13.5 6.5l4 4" />

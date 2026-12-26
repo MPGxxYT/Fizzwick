@@ -16,10 +16,10 @@ export function DeleteDrink({ drink }: { drink: Drink }) {
 
   const remove = async () => {
     try {
+      // The Drink goes first: if that fails, its Favorites are still here and
+      // so is the page, to say so.
+      await deleteCustomDrink(drink.id, () => navigate('/', { replace: true }))
       for (const favorite of ofDrink) await deleteFavorite(favorite.id)
-      // Leave the page first, so it never shows the Drink as missing.
-      navigate('/', { replace: true })
-      await deleteCustomDrink(drink.id)
     } catch {
       setFailed(true)
     }

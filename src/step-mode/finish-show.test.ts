@@ -34,6 +34,19 @@ describe('the finish show', () => {
     expect(show('hibiscus-stir').ice).toBeNull()
   })
 
+  it('finds ice however a Custom Drink spells it', () => {
+    const withIce = (name: string) => {
+      const drink = structuredClone(houseDrinks.find((candidate) => candidate.id === 'cherry-limeade')!)
+      drink.ingredients.find((ingredient) => ingredient.name === 'ice')!.name = name
+      return resolveRiff(drink, drink.houseSpec)
+    }
+    expect(finishShow(withIce('Ice')).ice).toBe('cubes')
+    expect(finishShow(withIce('Crushed Ice')).ice).toBe('crushed')
+    // Ice comes after what you pour, before the garnish.
+    const order = (name: string) => withIce(name).ingredients.map((ingredient) => ingredient.name.toLowerCase())
+    expect(order('Ice')).toEqual(order('ice'))
+  })
+
   it('fizzes a drink topped with tonic, even with coffee floated on it', () => {
     expect(show('espresso-tonic').body).toBe('fizz')
   })
