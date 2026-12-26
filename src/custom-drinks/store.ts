@@ -32,6 +32,7 @@ function set(next: CustomDrinksState) {
 
 // A stored Drink that no longer parses is left out rather than breaking the
 // list. The editor only saves Drinks that parse, so this shouldn't happen.
+// A load that fails is tried again by the next screen or change that needs it.
 function load(): Promise<void> {
   return (loading ??= Promise.all([
     run<unknown[]>('drinks', 'readonly', (store) => store.getAll()),
@@ -46,7 +47,10 @@ function load(): Promise<void> {
         }),
         photos: Object.fromEntries(photos.map(({ id, blob }) => [id, URL.createObjectURL(blob)])),
       }),
-    () => set({ status: 'unavailable' }),
+    () => {
+      loading = null
+      set({ status: 'unavailable' })
+    },
   ))
 }
 
@@ -60,22 +64,32 @@ export function useCustomDrinks(): CustomDrinksState {
   return useSyncExternalStore(subscribe, () => state)
 }
 
+// The Custom Drinks as they are now. Throws if they couldn't be loaded, so a
+// change never replaces a list it hasn't seen.
+function current() {
+  if (state.status !== 'ready') throw new Error("Custom Drinks couldn't be loaded")
+  return state
+}
+
 // Adds or replaces a Custom Drink. Rejects if the device won't store it.
 export async function putCustomDrink(drink: Drink): Promise<void> {
   await load()
+  current()
   await run('drinks', 'readwrite', (store) => store.put(drink))
-  const ready = readyState()
+  const ready = current()
   set({ ...ready, drinks: [...ready.drinks.filter((other) => other.id !== drink.id), drink] })
 }
 
 // Sets a Custom Drink's photo, or removes it with null.
 export async function putCustomPhoto(id: string, blob: Blob | null): Promise<void> {
   await load()
+  current()
   if (blob) await run('photos', 'readwrite', (store) => store.put({ id, blob } satisfies StoredPhoto))
   else await run('photos', 'readwrite', (store) => store.delete(id))
-  const { [id]: old, ...photos } = readyState().photos
+  const ready = current()
+  const { [id]: old, ...photos } = ready.photos
   if (old) URL.revokeObjectURL(old)
-  set({ ...readyState(), photos: blob ? { ...photos, [id]: URL.createObjectURL(blob) } : photos })
+  set({ ...ready, photos: blob ? { ...photos, [id]: URL.createObjectURL(blob) } : photos })
 }
 
 // The stored photos themselves, by Drink ID, for the backup.
@@ -84,14 +98,16 @@ export async function customPhotoBlobs(): Promise<Record<string, Blob>> {
   return Object.fromEntries(photos.map(({ id, blob }) => [id, blob]))
 }
 
-const readyState = () => (state.status === 'ready' ? state : { status: 'ready' as const, drinks: [], photos: {} })
-
-export async function deleteCustomDrink(id: string): Promise<void> {
+// `onDeleted` runs once the Drink is off the device and before the list
+// changes, so its page can leave first and never show it as missing.
+export async function deleteCustomDrink(id: string, onDeleted: () => void): Promise<void> {
   await load()
+  current()
   await run('drinks', 'readwrite', (store) => store.delete(id))
-  await putCustomPhoto(id, null)
-  const ready = readyState()
+  onDeleted()
+  const ready = current()
   set({ ...ready, drinks: ready.drinks.filter((drink) => drink.id !== id) })
+  await putCustomPhoto(id, null)
 }
 
 // Eight lowercase letters and digits, for the random part of a Custom Drink ID.

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { failNextDatabaseOpen } from './storage.ts'
 
 test('a saved Favorite survives a reload and opens its exact Riff', async ({ page }) => {
   await page.goto('/drinks/cherry-limeade')
@@ -49,4 +50,22 @@ test('a Favorite can be renamed, given a note, and deleted', async ({ page }) =>
   await sheet.getByRole('button', { name: 'Delete' }).click()
   await sheet.getByRole('button', { name: 'Tap again to delete' }).click()
   await expect(page.getByText('No Favorites yet.')).toBeVisible()
+})
+
+test('a Favorite saved after the first load fails joins the ones already saved', async ({ page }) => {
+  await page.goto('/drinks/nojito')
+  await page.getByRole('button', { name: 'Save to Favorites' }).click()
+  await expect(page.getByRole('button', { name: 'Remove from Favorites' })).toBeVisible()
+
+  await failNextDatabaseOpen(page)
+  await page.goto('/drinks/cherry-limeade')
+  await expect(page.getByText("This browser won't keep Favorites.")).toBeVisible()
+  await page.getByRole('button', { name: 'Save to Favorites' }).click()
+  await expect(page.getByRole('button', { name: 'Remove from Favorites' })).toBeVisible()
+
+  await page.getByRole('link', { name: 'All drinks' }).click()
+  await page.getByRole('link', { name: 'Favorites' }).click()
+  const favorites = page.getByRole('list', { name: 'Favorites' })
+  await expect(favorites.getByRole('listitem')).toHaveCount(2)
+  await expect(favorites).toContainText('Nojito')
 })

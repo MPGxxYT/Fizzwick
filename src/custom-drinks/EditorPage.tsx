@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useState } from 'react'
-import { Link, Navigate, useNavigate, useParams } from 'react-router'
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import { GLASS_NAMES, METHOD_NAMES, TOOL_NAMES } from '../drink-page/format'
 import { Sheet } from '../drink-page/Sheet'
 import {
@@ -92,6 +92,8 @@ export function EditorPage() {
 
 function Editor({ entry }: { entry: Draft }) {
   const navigate = useNavigate()
+  // Where the Drink page was opened from, to give back to it on leaving.
+  const { state: openedFrom } = useLocation()
   const { drinks, photos } = useDrinks()
   const favoritesState = useFavorites()
   const favorites = favoritesState.status === 'ready' ? favoritesState.favorites : []
@@ -99,13 +101,20 @@ function Editor({ entry }: { entry: Draft }) {
   const [leaving, setLeaving] = useState(false)
   const [saveFailed, setSaveFailed] = useState(false)
   const [photo, setPhotoState] = useState(entry.photo)
+  // Changes go on top of the kept draft, not the one on screen when they
+  // started, since a photo takes a while to prepare. If the draft was dropped
+  // in the meantime, by leaving, there's nothing to change.
+  const keep = (change: Partial<Draft>) => {
+    const kept = getDraft(entry.original.id)
+    if (kept) setDraft({ ...kept, ...change })
+  }
   const update = (next: Drink) => {
     setDraftState(next)
-    setDraft({ ...entry, draft: next, photo })
+    keep({ draft: next })
   }
   const updatePhoto = (next: Blob | null) => {
     setPhotoState(next)
-    setDraft({ ...entry, draft, photo: next })
+    keep({ photo: next })
   }
   // The photo to show: a new one picked here, none if removed, or the saved one.
   const newPhotoUrl = useMemo(() => (photo ? URL.createObjectURL(photo) : undefined), [photo])
@@ -130,7 +139,7 @@ function Editor({ entry }: { entry: Draft }) {
   const exitTo = entry.isNew ? '/' : `/drinks/${draft.id}`
   const leave = () => {
     dropDraft(draft.id)
-    navigate(exitTo, { replace: true })
+    navigate(exitTo, { replace: true, state: openedFrom })
   }
   const save = async () => {
     if (!ready) return
@@ -142,7 +151,7 @@ function Editor({ entry }: { entry: Draft }) {
       return
     }
     dropDraft(draft.id)
-    navigate(`/drinks/${ready.id}`, { replace: true })
+    navigate(`/drinks/${ready.id}`, { replace: true, state: openedFrom })
   }
 
   return (
@@ -175,7 +184,7 @@ function Editor({ entry }: { entry: Draft }) {
 
       <div className="ed-bar">
         {ready ? (
-          <Link to={`/edit/${draft.id}/preview`} className="ed-preview">
+          <Link to={`/edit/${draft.id}/preview`} state={openedFrom} className="ed-preview">
             Preview
           </Link>
         ) : (

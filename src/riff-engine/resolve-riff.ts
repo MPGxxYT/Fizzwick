@@ -165,7 +165,7 @@ function resolve(drink: Drink, requested: Picks, { servings = 1, units = 'oz', g
       }))
     }),
   ]
-  const place = ({ ingredient, garnish }: IngredientSource) => (garnish ? 2 : /\bice\b/.test(ingredient.name) ? 1 : 0)
+  const place = ({ ingredient, garnish }: IngredientSource) => (garnish ? 2 : /\bice\b/i.test(ingredient.name) ? 1 : 0)
   const measured = sources
     .sort((a, b) => place(a) - place(b))
     .map((source) => ({ ...source, ingredient: measure(source.ingredient, servings, units, glassRatio, source.garnish) }))
@@ -277,7 +277,7 @@ function orderSteps(base: Step[], options: Option[]): Step[] {
 function measure(ingredient: Ingredient, servings: number, units: Units, glassRatio: number, garnish: boolean): Ingredient {
   if (ingredient.amount === undefined) return ingredient
   const followsGlass =
-    ingredient.unit === 'count' && ingredient.amount > 1 && !garnish && !/\bice\b/.test(ingredient.name)
+    ingredient.unit === 'count' && ingredient.amount > 1 && !garnish && !/\bice\b/i.test(ingredient.name)
   if (followsGlass && glassRatio !== 1) {
     return { ...ingredient, amount: Math.max(1, Math.round(ingredient.amount * glassRatio)) * servings }
   }

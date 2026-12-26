@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { closeFilters, openFilters } from './filters.ts'
+import { failNextDatabaseOpen } from './storage.ts'
 
 test('Make a copy saves the Riff as a Custom Drink that works like a House Drink', async ({ page }) => {
   await page.goto('/drinks/cherry-limeade/fizz=soda-water')
@@ -467,4 +468,117 @@ test('sharing a Custom Drink says the link only opens on this phone', async ({ p
   await page.goto('/drinks/cherry-limeade')
   await page.getByRole('button', { name: 'Share this Riff' }).click()
   await expect(page.getByText('Only opens on this phone until sharing arrives')).toHaveCount(0)
+})
+
+test('a copy made after the first load fails joins the Custom Drinks already saved', async ({ page }) => {
+  await copyCherryLimeade(page)
+
+  await failNextDatabaseOpen(page)
+  await page.goto('/drinks/nojito')
+  await expect(page.getByText("This browser won't keep Favorites.")).toBeVisible()
+  await page.getByRole('button', { name: 'Make a copy' }).click()
+  await expect(page.getByRole('heading', { name: 'Nojito (copy)' })).toBeVisible()
+
+  await page.getByRole('link', { name: 'All drinks' }).click()
+  await expect(page.getByRole('region', { name: 'Yours' }).getByRole('listitem')).toHaveCount(2)
+})
+
+test('a delete that fails says so, and keeps the Drink and its Favorites', async ({ page }) => {
+  await copyCherryLimeade(page)
+  await page.getByRole('button', { name: 'Save to Favorites' }).click()
+  await expect(page.getByRole('button', { name: 'Remove from Favorites' })).toBeVisible()
+  await page.evaluate(`{
+    const remove = IDBObjectStore.prototype.delete
+    IDBObjectStore.prototype.delete = function (key) {
+      if (this.name === 'drinks') throw new Error('blocked')
+      return remove.call(this, key)
+    }
+  }`)
+
+  await page.getByRole('button', { name: 'Delete this drink' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Delete Cherry Limeade · soda water?' })
+  await sheet.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(sheet.getByText("This browser wouldn't delete it. Try again.")).toBeVisible()
+  await page.waitForTimeout(500)
+  await expect(sheet).toBeVisible()
+
+  await page.goto('/favorites')
+  await page.getByRole('link', { name: /Cherry Limeade · soda water/ }).click()
+  await expect(page.getByRole('heading', { name: 'Cherry Limeade · soda water' })).toBeVisible()
+})
+
+// Holds a picked photo in "Preparing…" until window.finishPhoto() is called.
+const holdPhotos = (page: import('@playwright/test').Page) =>
+  page.evaluate(`{
+    const read = window.createImageBitmap
+    const held = new Promise((resolve) => { window.finishPhoto = resolve })
+    window.createImageBitmap = async (...args) => { await held; return read(...args) }
+  }`)
+
+test('typing while a photo is prepared is still there in the Preview', async ({ page }) => {
+  await editCopy(page)
+  const photo = await bigPhoto(page)
+  await holdPhotos(page)
+  await page.getByLabel('Add a photo', { exact: true }).setInputFiles(photo)
+  await expect(page.getByText('Preparing…')).toBeVisible()
+  await page.getByLabel('Name', { exact: true }).fill('Typed Meanwhile')
+  await page.evaluate('window.finishPhoto()')
+  await expect(page.getByRole('img', { name: "The drink's photo" })).toBeVisible()
+
+  await page.getByRole('link', { name: 'Preview' }).click()
+  await expect(page.getByRole('heading', { name: 'Typed Meanwhile' })).toBeVisible()
+  await page.getByRole('link', { name: 'Back to editing' }).click()
+  await expect(page.getByRole('img', { name: "The drink's photo" })).toBeVisible()
+})
+
+test('a photo still being prepared when you leave does not bring the edit back', async ({ page }) => {
+  await editCopy(page)
+  const photo = await bigPhoto(page)
+  await holdPhotos(page)
+  await page.getByLabel('Name', { exact: true }).fill('Never Saved')
+  await page.getByLabel('Add a photo', { exact: true }).setInputFiles(photo)
+  await expect(page.getByText('Preparing…')).toBeVisible()
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await page.getByRole('dialog', { name: 'Leave without saving?' }).getByRole('button', { name: 'Leave' }).click()
+  await expect(page.getByRole('heading', { name: 'Cherry Limeade · soda water' })).toBeVisible()
+  await page.evaluate('window.finishPhoto()')
+  await page.waitForTimeout(1500)
+
+  await page.getByRole('link', { name: 'Edit this drink' }).click()
+  await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Cherry Limeade · soda water')
+})
+
+test('editing a Drink, with a look at the Preview, still goes back to the list as it was filtered', async ({ page }) => {
+  await copyCherryLimeade(page)
+  await page.goto('/?yours=1')
+  for (const leave of ['Cancel', 'Save']) {
+    await page.getByRole('link', { name: /Cherry Limeade · soda water/ }).click()
+    await page.getByRole('link', { name: 'Edit this drink' }).click()
+    await page.getByRole('link', { name: 'Preview' }).click()
+    await page.getByRole('link', { name: 'Back to editing' }).click()
+    await page.getByRole('button', { name: leave }).click()
+    await expect(page.getByRole('heading', { name: 'Cherry Limeade · soda water' })).toBeVisible()
+    await page.getByRole('link', { name: 'All drinks' }).click()
+    await expect(page).toHaveURL(/\/\?yours=1$/)
+  }
+})
+
+test('editing a Drink opened from Favorites still goes back to Favorites', async ({ page }) => {
+  await copyCherryLimeade(page)
+  await page.getByRole('button', { name: 'Save to Favorites' }).click()
+  await expect(page.getByRole('button', { name: 'Remove from Favorites' })).toBeVisible()
+  await page.goto('/favorites')
+  await page.getByRole('link', { name: /Cherry Limeade · soda water/ }).click()
+  await page.getByRole('link', { name: 'Edit this drink' }).click()
+  await save(page)
+  await page.getByRole('link', { name: 'Favorites', exact: true }).click()
+  await expect(page).toHaveURL(/\/favorites$/)
+})
+
+test('editing a fresh copy does not say again that it was copied', async ({ page }) => {
+  await copyCherryLimeade(page)
+  await expect(page.getByText('Saved as a copy.')).toBeVisible()
+  await page.getByRole('link', { name: 'Edit this drink' }).click()
+  await save(page)
+  await expect(page.getByText('Saved as a copy.')).toHaveCount(0)
 })

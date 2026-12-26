@@ -21,10 +21,14 @@ function set(next: FavoritesState) {
 
 const newestFirst = (a: Favorite, b: Favorite) => b.createdAt - a.createdAt
 
+// A load that fails is tried again by the next screen or change that needs it.
 function load(): Promise<void> {
   return (loading ??= run<Favorite[]>('favorites', 'readonly', (store) => store.getAll()).then(
     (favorites) => set({ status: 'ready', favorites: favorites.sort(newestFirst) }),
-    () => set({ status: 'unavailable' }),
+    () => {
+      loading = null
+      set({ status: 'unavailable' })
+    },
   ))
 }
 
@@ -38,18 +42,26 @@ export function useFavorites(): FavoritesState {
   return useSyncExternalStore(subscribe, () => state)
 }
 
-const others = (id: string) => (state.status === 'ready' ? state.favorites.filter((f) => f.id !== id) : [])
+// The list as it is now. Throws if it couldn't be loaded, so a change never
+// replaces a list it hasn't seen.
+function current(): Favorite[] {
+  if (state.status !== 'ready') throw new Error("Favorites couldn't be loaded")
+  return state.favorites
+}
+
+const others = (id: string) => current().filter((favorite) => favorite.id !== id)
 
 // Adds or replaces a Favorite. Rejects if the device won't store it.
-// Both wait for the list first, so a change never replaces a list still loading.
 export async function putFavorite(favorite: Favorite): Promise<void> {
   await load()
+  current()
   await run('favorites', 'readwrite', (store) => store.put(favorite))
   set({ status: 'ready', favorites: [favorite, ...others(favorite.id)].sort(newestFirst) })
 }
 
 export async function deleteFavorite(id: string): Promise<void> {
   await load()
+  current()
   await run('favorites', 'readwrite', (store) => store.delete(id))
   set({ status: 'ready', favorites: others(id) })
 }

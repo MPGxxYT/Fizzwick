@@ -76,7 +76,7 @@ const COLOR_WORDS: [string, RegExp][] = [
   ['cucumber', /cucumber|celery|elderflower/],
   ['honey', /honey|agave|vanilla|caramel/],
   ['cream', /milk|cream|yogurt|coconut|egg|aquafaba|half-and-half/],
-  ['soda', /soda|tonic|water|ice|simple|seltzer|sparkling/],
+  ['soda', /soda|tonic|water|\bice\b|simple|seltzer|sparkling/],
 ]
 
 // The swatch for a name such as "Blueberry syrup", or nothing when no word
