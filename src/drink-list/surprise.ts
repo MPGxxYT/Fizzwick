@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router'
-import { useDrinks } from '../custom-drinks/store'
+import { useDrinks } from '../device/hooks'
 import { surprisePick } from '../house-drinks/search'
 import { useCanMakeBar } from '../my-bar/use-my-bar'
 import { riffLink } from '../riff-engine'

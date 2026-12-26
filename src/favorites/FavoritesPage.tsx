@@ -1,20 +1,20 @@
 import { useId, useState } from 'react'
 import { Link } from 'react-router'
+import { useDevice, useDrinks } from '../device/hooks'
+import { deleteFavorite, saveFavorite } from '../device/store'
 import { GlassSketch } from '../drink-page/GlassSketch'
 import { Sheet } from '../drink-page/Sheet'
 import type { DrinkPageState } from '../drink-page/DrinkPage'
-import { useDrinks } from '../custom-drinks/store'
 import { resolveRiff, riffLink } from '../riff-engine'
 import { favoritePicks, type Favorite } from './favorite'
 import { Heart } from './SaveFavorite'
-import { deleteFavorite, putFavorite, useFavorites } from './store'
 import '../drink-page/drink-page.css'
 import './favorites.css'
 
 // Every Favorite on this device, newest first. Tapping one opens its Riff;
 // the pencil renames it, adds a note, or deletes it.
 export function FavoritesPage() {
-  const favorites = useFavorites()
+  const device = useDevice()
   const [editing, setEditing] = useState<Favorite | null>(null)
 
   return (
@@ -33,10 +33,10 @@ export function FavoritesPage() {
           <p className="dp-kicker">Saved on this device.</p>
         </header>
 
-        {favorites.status === 'unavailable' && (
+        {device.status === 'unavailable' && (
           <p className="fv-message">This browser won't keep Favorites, so there are none to show.</p>
         )}
-        {favorites.status === 'ready' && favorites.favorites.length === 0 && (
+        {device.status === 'ready' && device.favorites.length === 0 && (
           <div className="fv-message">
             <p>
               No Favorites yet. Open a drink, pick what you like, and tap the heart{' '}
@@ -48,9 +48,9 @@ export function FavoritesPage() {
             <Link to="/">See all drinks</Link>
           </div>
         )}
-        {favorites.status === 'ready' && favorites.favorites.length > 0 && (
+        {device.status === 'ready' && device.favorites.length > 0 && (
           <ul className="fv-list" aria-label="Favorites">
-            {favorites.favorites.map((favorite) => (
+            {device.favorites.map((favorite) => (
               <li key={favorite.id}>
                 <FavoriteCard favorite={favorite} onEdit={() => setEditing(favorite)} />
               </li>
@@ -116,7 +116,7 @@ function EditSheet({ favorite, onClose }: { favorite: Favorite; onClose: () => v
 
   const save = (event: React.FormEvent) => {
     event.preventDefault()
-    putFavorite({ ...favorite, name: name.trim() || favorite.name, note: note.trim(), updatedAt: Date.now() }).then(
+    saveFavorite({ ...favorite, name: name.trim() || favorite.name, note: note.trim(), updatedAt: Date.now() }).then(
       onClose,
       () => setFailed(true),
     )

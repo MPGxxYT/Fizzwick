@@ -13,3 +13,15 @@ export async function failNextDatabaseOpen(page: Page) {
     }
   }`)
 }
+
+// Makes saving Favorites fail on this page until the next page load, as a
+// full phone might.
+export async function failFavoriteWrites(page: Page) {
+  await page.evaluate(`(() => {
+    const put = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function (...args) {
+      if (this.name === 'favorites') throw new DOMException('full', 'QuotaExceededError')
+      return put.apply(this, args)
+    }
+  })()`)
+}
