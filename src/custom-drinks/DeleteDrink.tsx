@@ -1,25 +1,22 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
+import { useDevice } from '../device/hooks'
+import { deleteDrink } from '../device/store'
 import { Sheet } from '../drink-page/Sheet'
-import { deleteFavorite, useFavorites } from '../favorites/store'
 import type { Drink } from '../riff-engine'
-import { deleteCustomDrink } from './store'
 
 // Deletes a Custom Drink after asking, along with its Favorites, then goes
 // back to the Drink list. The sheet says how many Favorites go too.
 export function DeleteDrink({ drink }: { drink: Drink }) {
   const navigate = useNavigate()
-  const favorites = useFavorites()
+  const device = useDevice()
   const [asking, setAsking] = useState(false)
   const [failed, setFailed] = useState(false)
-  const ofDrink = favorites.status === 'ready' ? favorites.favorites.filter((f) => f.drinkId === drink.id) : []
+  const ofDrink = device.status === 'ready' ? device.favorites.filter((f) => f.drinkId === drink.id) : []
 
   const remove = async () => {
     try {
-      // The Drink goes first: if that fails, its Favorites are still here and
-      // so is the page, to say so.
-      await deleteCustomDrink(drink.id, () => navigate('/', { replace: true }))
-      for (const favorite of ofDrink) await deleteFavorite(favorite.id)
+      await deleteDrink(drink.id, () => navigate('/', { replace: true }))
     } catch {
       setFailed(true)
     }

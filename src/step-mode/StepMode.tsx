@@ -1,12 +1,14 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { markBarTerms, type Segment } from '../bar-terms'
+import { useDevice } from '../device/hooks'
+import { favoriteId } from '../device/ids'
+import { saveFavorite } from '../device/store'
 import { Bubbles, ColorSpots, IceCubes } from '../drink-page/Ambience'
 import { hasIceInGlass, isFizzy } from '../drink-page/ambience-for'
 import { formatIngredient, glassCount, sipLine, sizeNote, TOOL_NAMES } from '../drink-page/format'
 import { GlassSketch } from '../drink-page/GlassSketch'
 import { TermText } from '../drink-page/TermText'
 import { newFavorite, sameRiff } from '../favorites/favorite'
-import { favoriteId, putFavorite, useFavorites } from '../favorites/store'
 import type { Drink, Ingredient, Riff, RiffStep } from '../riff-engine'
 import { primeAlarm, soundAlarm } from './alarm'
 import { pickCheers } from './cheers'
@@ -340,15 +342,15 @@ let lastCheers: string | null = null
 // since now is when you know whether you liked it.
 function Finish({ riff, cheers }: { riff: Riff; cheers: string }) {
   const show = useMemo(() => finishShow(riff), [riff])
-  const favorites = useFavorites()
+  const device = useDevice()
   const [failed, setFailed] = useState(false)
   const saved =
-    favorites.status === 'ready' &&
-    favorites.favorites.some((favorite) => favorite.drinkId === riff.drinkId && sameRiff(favorite.picks, riff.picks))
+    device.status === 'ready' &&
+    device.favorites.some((favorite) => favorite.drinkId === riff.drinkId && sameRiff(favorite.picks, riff.picks))
 
   const save = () => {
     setFailed(false)
-    putFavorite(newFavorite(riff, favoriteId(), Date.now())).catch(() => setFailed(true))
+    saveFavorite(newFavorite(riff, favoriteId(), Date.now())).catch(() => setFailed(true))
   }
 
   return (
@@ -363,7 +365,7 @@ function Finish({ riff, cheers }: { riff: Riff; cheers: string }) {
       <h2 id="sm-finish-heading">{cheers}</h2>
       <p className="sm-finish-ready">Your {riff.name} is ready.</p>
       {riff.sip && <p className="sm-finish-sip">{sipLine(riff.sip)}</p>}
-      {favorites.status === 'unavailable' || failed ? (
+      {device.status === 'unavailable' || failed ? (
         <p className="sm-lead" role="alert">
           This browser won't keep Favorites.
         </p>
@@ -375,7 +377,7 @@ function Finish({ riff, cheers }: { riff: Riff; cheers: string }) {
           Saved to Favorites
         </p>
       ) : (
-        favorites.status === 'ready' && (
+        device.status === 'ready' && (
           <>
             <p className="sm-lead">Liked this Riff? Save it to make it again.</p>
             <button type="button" className="sm-clock-start sm-finish-save" onClick={save}>

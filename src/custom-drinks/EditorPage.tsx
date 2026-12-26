@@ -31,16 +31,17 @@ import {
   type Step,
   type Tool,
 } from '../riff-engine'
+import { useDevice, useDrinks } from '../device/hooks'
+import { shortId } from '../device/ids'
+import { saveDrink } from '../device/store'
 import { DrinkView } from '../drink-page/DrinkPage'
 import { isCustomDrinkId } from './copy-drink'
 import { blankDrink, checkDraft, newStepId, stepInUse, type FieldErrors } from './check-draft'
 import type { Favorite } from '../favorites/favorite'
-import { useFavorites } from '../favorites/store'
 import { changed, dropDraft, getDraft, setDraft, type Draft } from './drafts'
 import { PALETTE, suggestDietaryTags, suggestTools } from './suggest'
 import { addOption, addSlot, favoritesPickingFrom, removeOption, removeSlot } from './edit-slots'
 import { PhotoError, preparePhoto } from './photo'
-import { putCustomDrink, putCustomPhoto, shortId, useDrinks } from './store'
 import '../drink-page/drink-page.css'
 import './editor.css'
 
@@ -95,8 +96,8 @@ function Editor({ entry }: { entry: Draft }) {
   // Where the Drink page was opened from, to give back to it on leaving.
   const { state: openedFrom } = useLocation()
   const { drinks, photos } = useDrinks()
-  const favoritesState = useFavorites()
-  const favorites = favoritesState.status === 'ready' ? favoritesState.favorites : []
+  const device = useDevice()
+  const favorites = device.status === 'ready' ? device.favorites : []
   const [draft, setDraftState] = useState(entry.draft)
   const [leaving, setLeaving] = useState(false)
   const [saveFailed, setSaveFailed] = useState(false)
@@ -144,8 +145,7 @@ function Editor({ entry }: { entry: Draft }) {
   const save = async () => {
     if (!ready) return
     try {
-      await putCustomDrink(ready)
-      if (photo !== undefined) await putCustomPhoto(ready.id, photo)
+      await saveDrink(ready, photo)
     } catch {
       setSaveFailed(true)
       return

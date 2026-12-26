@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
+import { useDrinks } from '../device/hooks'
+import { shortId } from '../device/ids'
+import { saveDrink } from '../device/store'
 import type { DrinkPageState } from '../drink-page/DrinkPage'
 import type { Drink, Riff } from '../riff-engine'
 import { copyDrink } from './copy-drink'
-import { putCustomDrink, shortId, useDrinks } from './store'
 
 // Saves the Riff on the page as a new Custom Drink and opens it. The Drink
 // page then says where the copy went.
@@ -20,7 +22,7 @@ export function CopyDrink({ drink, riff, pageState }: { drink: Drink; riff: Riff
       shortId(),
     )
     try {
-      await putCustomDrink(copied)
+      await saveDrink(copied)
     } catch {
       setFailed(true)
       return

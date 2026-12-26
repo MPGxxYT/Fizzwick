@@ -1,6 +1,6 @@
 import { useId, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
-import { useDrinks } from '../custom-drinks/store'
+import { useDrinks } from '../device/hooks'
 import { TOOL_NAMES } from '../drink-page/format'
 import { barTools, FROM_YOUR_DRINKS, ingredientChoices, searchDrinks } from '../house-drinks/search'
 import type { Tool } from '../riff-engine'

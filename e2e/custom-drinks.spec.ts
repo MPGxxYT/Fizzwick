@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { closeFilters, openFilters } from './filters.ts'
-import { failNextDatabaseOpen } from './storage.ts'
+import { failFavoriteWrites, failNextDatabaseOpen } from './storage.ts'
 
 test('Make a copy saves the Riff as a Custom Drink that works like a House Drink', async ({ page }) => {
   await page.goto('/drinks/cherry-limeade/fizz=soda-water')
@@ -442,6 +442,43 @@ test('a backup restored on a cleared phone gives back the Custom Drinks, photos 
   await expect(card.locator('img')).toHaveCount(1)
   await openFirstFavorite(phone)
   await expect(phone.getByRole('heading', { name: 'Cherry Limeade · soda water' })).toBeVisible()
+  await fresh.close()
+})
+
+test('a restore that fails partway changes nothing, and works when tried again', async ({ page, browser }, testInfo) => {
+  await copyCherryLimeade(page)
+  await saveAFavorite(page)
+  await page.evaluate(`localStorage.setItem('fizzwick.my-bar', '{"tools":["jigger"],"items":["limes"]}')`)
+  await page.goto('/settings')
+  const downloading = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download a backup' }).click()
+  const backup = await (await downloading).path()
+
+  const fresh = await browser.newContext(testInfo.project.use)
+  const phone = await fresh.newPage()
+  const restore = async () => {
+    await phone.goto('/settings')
+    if (failing) await failFavoriteWrites(phone)
+    await phone.getByLabel('Restore from backup', { exact: true }).setInputFiles(backup)
+    await phone.getByRole('dialog', { name: 'Restore this backup?' }).getByRole('button', { name: 'Restore' }).click()
+  }
+
+  // Favorites are written after the Drinks, so the Drinks have to be undone.
+  let failing = true
+  await restore()
+  await expect(phone.getByRole('status')).toHaveText("This browser couldn't save the backup, so nothing was changed.")
+  expect(await phone.evaluate(`localStorage.getItem('fizzwick.my-bar')`)).toBeNull()
+  await phone.goto('/favorites')
+  await expect(phone.getByText('No Favorites yet.')).toBeVisible()
+  await phone.goto('/')
+  await expect(phone.getByRole('link', { name: /Cherry Limeade/ }).first()).toBeVisible()
+  await expect(phone.getByRole('link', { name: /Cherry Limeade · soda water/ })).toHaveCount(0)
+
+  failing = false
+  await restore()
+  await expect(phone.getByRole('status')).toHaveText('Added 1 Drink and 1 Favorite. Replaced My Bar.')
+  await phone.goto('/?yours=1')
+  await expect(phone.getByRole('link', { name: /Cherry Limeade · soda water/ })).toBeVisible()
   await fresh.close()
 })
 

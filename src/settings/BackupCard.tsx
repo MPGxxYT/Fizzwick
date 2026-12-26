@@ -1,26 +1,26 @@
 import { useId, useState } from 'react'
 import { describeRestore, makeBackup, readBackup, type Restore } from '../custom-drinks/backup'
-import { customPhotoBlobs, putCustomDrink, putCustomPhoto, useCustomDrinks } from '../custom-drinks/store'
+import { useDevice } from '../device/hooks'
+import { readAll, restoreBackup } from '../device/store'
 import { Sheet } from '../drink-page/Sheet'
-import { putFavorite, useFavorites } from '../favorites/store'
-import { updateMyBar, useMyBar } from '../my-bar/use-my-bar'
+import { useMyBar } from '../my-bar/use-my-bar'
 
 // Download a backup of Custom Drinks, their photos, Favorites and My Bar as
 // one file, or restore one after saying what it will add and replace.
 export function BackupCard() {
   const inputId = useId()
-  const custom = useCustomDrinks()
-  const favorites = useFavorites()
+  const device = useDevice()
   const myBar = useMyBar()
   const [restore, setRestore] = useState<Restore | null>(null)
   const [message, setMessage] = useState<string | null>(null)
-  const ready = custom.status === 'ready' && favorites.status === 'ready'
+  const ready = device.status === 'ready'
 
   const download = async () => {
     if (!ready) return
     setMessage(null)
     try {
-      const backup = await makeBackup(custom.drinks, await customPhotoBlobs(), favorites.favorites, myBar)
+      const { drinks, photos, favorites } = await readAll()
+      const backup = await makeBackup(drinks, photos, favorites, myBar)
       const url = URL.createObjectURL(new Blob([JSON.stringify(backup)], { type: 'application/json' }))
       const link = document.createElement('a')
       link.href = url
@@ -35,7 +35,7 @@ export function BackupCard() {
   const pick = async (file: File | undefined) => {
     if (!file || !ready) return
     setMessage(null)
-    const result = readBackup(await file.text(), { drinks: custom.drinks, favorites: favorites.favorites })
+    const result = readBackup(await file.text(), device)
     if (result.ok) setRestore(result.restore)
     else setMessage(result.message)
   }
@@ -43,15 +43,10 @@ export function BackupCard() {
   const apply = async (chosen: Restore) => {
     setRestore(null)
     try {
-      for (const { drink, photo } of chosen.drinks) {
-        await putCustomDrink(drink)
-        await putCustomPhoto(drink.id, photo)
-      }
-      for (const favorite of chosen.favorites) await putFavorite(favorite)
-      if (chosen.myBar) updateMyBar(chosen.myBar)
+      await restoreBackup(chosen)
       setMessage(describeRestore(chosen, true))
     } catch {
-      setMessage("This browser wouldn't save everything. Try restoring again.")
+      setMessage("This browser couldn't save the backup, so nothing was changed.")
     }
   }
 
